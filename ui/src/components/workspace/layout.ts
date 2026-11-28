@@ -299,10 +299,12 @@ export const TONE_LABEL: Record<Tone, string> = {
 
 const targetKey = (resumeId: string) => `resume_target_${resumeId}`;
 
-export function readTarget(resumeId: string): TargetProfile {
+/** Alvo escolhido no onboarding; serve de fallback para qualquer currículo. */
+export const DEFAULT_TARGET_KEY = 'resume_target_default';
+
+function normalizeTarget(raw: string | null): TargetProfile {
+  if (!raw) return DEFAULT_TARGET;
   try {
-    const raw = localStorage.getItem(targetKey(resumeId));
-    if (!raw) return DEFAULT_TARGET;
     const parsed = JSON.parse(raw) as Partial<TargetProfile>;
     return {
       seniority: (parsed.seniority as Seniority) || DEFAULT_TARGET.seniority,
@@ -314,12 +316,31 @@ export function readTarget(resumeId: string): TargetProfile {
   }
 }
 
-export function writeTarget(resumeId: string, target: TargetProfile): void {
+export function readTarget(resumeId: string): TargetProfile {
   try {
-    localStorage.setItem(targetKey(resumeId), JSON.stringify(target));
+    const specific = localStorage.getItem(targetKey(resumeId));
+    if (specific) return normalizeTarget(specific);
+    return normalizeTarget(localStorage.getItem(DEFAULT_TARGET_KEY));
+  } catch {
+    return DEFAULT_TARGET;
+  }
+}
+
+function writeTargetKey(key: string, target: TargetProfile): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(target));
   } catch {
     // Sem storage, o alvo vale só para esta sessão.
   }
+}
+
+export function writeTarget(resumeId: string, target: TargetProfile): void {
+  writeTargetKey(targetKey(resumeId), target);
+}
+
+/** Alvo global escolhido no onboarding, usado como fallback por qualquer currículo. */
+export function writeDefaultTarget(target: TargetProfile): void {
+  writeTargetKey(DEFAULT_TARGET_KEY, target);
 }
 
 /** Prefixo curto que o chat recebe junto da mensagem. Nada inventado. */

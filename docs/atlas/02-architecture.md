@@ -41,8 +41,8 @@ flowchart LR
 | `json_out` | provider HTTPS API | `backend/app/services/ai/vision.py:122` |
 | `tex_src` | `backend/app/services/latex/engine.py:318` | tectonic subprocess |
 | `pdf_bytes` | tectonic subprocess | `backend/app/services/latex/engine.py:246` |
-| `pdf_url` | `backend/app/api/routes.py:490` | `ui/src/components/studio/StudioWorkspace.tsx:128` |
-| `pdf_view` | `ui/src/components/studio/StudioWorkspace.tsx:128` | user download |
+| `pdf_url` | `backend/app/api/routes.py:490` | `ui/src/components/workspace/Workspace.tsx:137` |
+| `pdf_view` | `ui/src/components/workspace/Workspace.tsx:658` | user download |
 
 Notes: the user drives the extension, the repo calls providers and Tectonic, Chrome carries tab messages. No screenshot crosses the boundary, per `docs/adr/001-captura-dom.md`.
 

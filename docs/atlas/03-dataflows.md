@@ -40,7 +40,7 @@ flowchart LR
 | `pdf_bytes: bytes` | `backend/app/services/latex/engine.py:246` | `backend/app/services/latex/filenames.py:47` |
 | `pdf_path: string` | `backend/app/services/latex/engine.py:318` | `backend/app/models/job.py:42` |
 | `sql_row: job plus resume` | `backend/app/api/routes.py:325` | `backend/app/models/job.py:42` |
-| `pdf_url: string` | `backend/app/api/routes.py:490` | `ui/src/components/studio/StudioWorkspace.tsx:128` |
+| `pdf_url: string` | `backend/app/api/routes.py:490` | `ui/src/components/workspace/Workspace.tsx:137` |
 
 Read left to right, sources to sinks. Retries fold into one edge each.
 

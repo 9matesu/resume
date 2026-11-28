@@ -24,7 +24,7 @@ ui/src/main-sidepanel.tsx,tsx,entry,TRUE,bootstrap sidepanel
 ui/src/main-studio.tsx,tsx,entry,TRUE,bootstrap studio
 ui/src/ErrorBoundary.tsx,tsx,logic,FALSE,erro UI
 ui/src/index.css,css,config,FALSE,tailwind base
-ui/src/components/studio/StudioWorkspace.tsx,tsx,logic,FALSE,handleRecompile handleDownload edicao
+ui/src/components/workspace/Workspace.tsx,tsx,logic,FALSE,flushSave autosave downloadPdf edicao
 ui/src/components/history/ApplicationHistory.tsx,tsx,logic,FALSE,historico pdf_url
 ui/src/components/onboarding/OnboardingWizard.tsx,tsx,logic,FALSE,perfil mestre
 ui/src/components/settings/SettingsPanel.tsx,tsx,logic,FALSE,provedor IA e template

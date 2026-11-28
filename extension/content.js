@@ -424,6 +424,14 @@
   // O fetch acontece no service worker (origem chrome-extension), não na
   // origem da pagina da vaga. Isso permite CORS restrito no backend.
   async function postAdapt(body, structured, mode) {
+    // Alvo escolhido no onboarding. Sem alvo salvo, segue string vazia.
+    let targetContext = "";
+    try {
+      const stored = await chrome.storage.local.get("resume_target_context");
+      if (typeof stored?.resume_target_context === "string") {
+        targetContext = stored.resume_target_context;
+      }
+    } catch {}
     let lastErr = "Não foi possível conectar ao resuMe. Recarregue a extensão.";
     const payload = {
       job_text: body.slice(0, 30000),
@@ -431,6 +439,7 @@
       page_url: location.href,
       structured,
       mode,
+      target_context: targetContext,
     };
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {

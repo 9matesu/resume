@@ -83,7 +83,7 @@ test.describe('sidepanel UI/UX', () => {
 
   async function withChrome(
     page: import('@playwright/test').Page,
-    opts: { autoFallback?: boolean; payload?: unknown } = {}
+    opts: { autoFallback?: boolean; payload?: unknown; nativeError?: string } = {}
   ) {
     await page.addInitScript((o) => {
       const listeners: ((m: any, s: any, r: any) => void)[] = [];
@@ -105,6 +105,10 @@ test.describe('sidepanel UI/UX', () => {
         runtime: {
           id: 'test-extension',
           sendMessage: (m: any, cb?: (r: unknown) => void) => handle(m, cb),
+          sendNativeMessage: async (_host: string, _msg: unknown) => {
+            if (o.nativeError) throw new Error(o.nativeError);
+            return { running: true };
+          },
           onMessage: {
             addListener: (l: any) => listeners.push(l),
             removeListener: (l: any) => {
@@ -133,6 +137,18 @@ test.describe('sidepanel UI/UX', () => {
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('Currículo pronto');
     await page.screenshot({ path: 'e2e/screenshots/sidepanel-toast.png' });
+  });
+
+  test('host ausente mostra o próximo passo ao tentar novamente', async ({ page }) => {
+    await page.route('**/api/health', (r) => r.fulfill({ status: 503, json: {} }));
+    await page.route('**/api/profile', (r) => r.fulfill({ status: 503, json: {} }));
+    await withChrome(page, { nativeError: 'Specified native messaging host not found.' });
+    await page.goto('/sidepanel.html');
+    const retry = page.getByTestId('retry-backend');
+    await expect(retry).toBeVisible();
+    await retry.click();
+    await expect(page.getByTestId('backend-next-step')).toContainText('install-host.ps1');
+    await expect(page.getByTestId('backend-error')).toContainText('native messaging host');
   });
 
   // prefers-reduced-motion: sem animação, mas com o conteúdo no lugar.

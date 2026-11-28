@@ -143,7 +143,9 @@ export function Workspace({ initialData, onClose }: WorkspaceProps) {
   const [capturing, setCapturing] = useState(false);
   const [showAiSetup, setShowAiSetup] = useState(false);
   const [leftSheet, setLeftSheet] = useState<'history' | 'structure' | null>(null);
-  const [rightSheet, setRightSheet] = useState<'metrics' | 'chat' | null>(null);
+  // O currículo adaptado já chega com o chat aberto ao lado. Fechar e reabrir
+  // pela barra continua funcionando normalmente.
+  const [rightSheet, setRightSheet] = useState<'metrics' | 'chat' | null>('chat');
   const [versions, setVersions] = useState<ResumeVersion[]>([]);
   const [undoStack, setUndoStack] = useState<CandidateProfile[]>([]);
   const [redoStack, setRedoStack] = useState<CandidateProfile[]>([]);
@@ -413,6 +415,7 @@ export function Workspace({ initialData, onClose }: WorkspaceProps) {
           ...prev.filter((item) => item.id !== data.adaptation.id),
         ]);
         setCapturing(false);
+        setRightSheet('chat');
         toast('Currículo pronto.', 'ok');
       },
       (message) => {

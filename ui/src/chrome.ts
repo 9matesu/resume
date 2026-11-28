@@ -9,16 +9,28 @@ export interface EnsureBackendResult {
   error?: string;
 }
 
+const NATIVE_HOST = 'com.resume.host';
+const ENSURE_RETRY_DELAYS_MS = [300, 600];
+
 export async function ensureBackend(): Promise<EnsureBackendResult> {
   if (!isExtension) return { running: false, error: 'Fora da extensão.' };
-  try {
-    const res = (await chrome.runtime.sendNativeMessage('com.resume.host', {
-      action: 'ensure-backend',
-    })) as EnsureBackendResult;
-    return res || { running: false, error: 'O host não respondeu.' };
-  } catch (err: any) {
-    return { running: false, error: String(err?.message || err) };
+
+  let lastError = 'O host não respondeu.';
+  for (let attempt = 0; attempt <= ENSURE_RETRY_DELAYS_MS.length; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, ENSURE_RETRY_DELAYS_MS[attempt - 1]));
+    }
+    try {
+      const res = (await chrome.runtime.sendNativeMessage(NATIVE_HOST, {
+        action: 'ensure-backend',
+      })) as EnsureBackendResult | undefined;
+      if (res?.running === true || res?.spawned === true) return res;
+      lastError = res?.error || 'O host não respondeu.';
+    } catch (err: any) {
+      lastError = String(err?.message || err);
+    }
   }
+  return { running: false, error: lastError };
 }
 
 export async function startCaptureSelection(): Promise<void> {
@@ -94,6 +106,12 @@ export async function loadStudioPayload<T>(): Promise<T | null> {
   }
   const raw = localStorage.getItem(STUDIO_KEY);
   return raw ? (JSON.parse(raw) as T) : null;
+}
+
+/** Texto do alvo do onboarding, lido pelo content script na primeira captura. */
+export async function saveTargetContext(text: string): Promise<void> {
+  if (!isExtension) return;
+  await chrome.storage.local.set({ resume_target_context: text });
 }
 
 export function openStudioTab(): void {

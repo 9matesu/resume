@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import statistics
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, UploadFile, Response
 from pydantic import BaseModel
@@ -368,7 +370,8 @@ def _heuristic_adapt(master_profile: dict, job_data: dict) -> dict:
 
 
 def _run_adapt_pipeline(job_data: dict, captured_chars: int | None = None,
-                        confirmed_keywords: list[str] | None = None) -> dict:
+                        confirmed_keywords: list[str] | None = None,
+                        target_context: str = "") -> dict:
     """Shared pipeline: adapt master profile against job, compile LaTeX, save history."""
     cand = profile_model.get_active()
     if not cand:
@@ -376,6 +379,9 @@ def _run_adapt_pipeline(job_data: dict, captured_chars: int | None = None,
     master_profile = cand["profile"]
     master_profile, custom_instruction = _apply_confirmed(
         master_profile, confirmed_keywords or [])
+    instructions = "\n".join(
+        part for part in (custom_instruction, (target_context or "").strip()) if part
+    )
     s = get_settings()
     lang = latex_engine.detect_language(job_data)
     adapted_json = None
@@ -386,7 +392,7 @@ def _run_adapt_pipeline(job_data: dict, captured_chars: int | None = None,
         prov = gateway.get_provider(s)
         system_prompt, user_prompt = prompts.build_adapt_request(
             master_profile, job_data, lang=lang,
-            custom_instruction=custom_instruction,
+            custom_instruction=instructions,
         )
         adapted_raw = prov.chat(system_prompt, user_prompt, expect_json=True)
         adapted_json = gateway.AIProvider._extract_json(adapted_raw)
@@ -479,6 +485,7 @@ class TextAdaptPayload(BaseModel):
     page_url: str | None = ""
     structured: dict | None = None
     mode: str | None = "manual"
+    target_context: str = ""
 
 
 @router.post("/adapt-text")
@@ -502,7 +509,15 @@ def adapt_from_text(payload: TextAdaptPayload):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Não consegui extrair a vaga: {e}")
-    return _run_adapt_pipeline(job_data, captured_chars=len(payload.job_text))
+    result = _run_adapt_pipeline(
+        job_data, captured_chars=len(payload.job_text),
+        target_context=payload.target_context,
+    )
+    resume_id = result["adaptation"]["id"]
+    stamp = db.utcnow()
+    db.record_event(resume_id, "captura", stamp)
+    db.record_event(resume_id, "adaptado", stamp)
+    return result
 
 
 class GrillPayload(BaseModel):
@@ -550,7 +565,12 @@ def adapt_grilled_endpoint(payload: GrilledPayload):
     """Readapta a vaga depois do grilling. Só entra o que o usuário confirmou."""
     if not profile_model.get_active():
         raise HTTPException(status_code=400, detail="Perfil mestre não encontrado. Complete o onboarding primeiro.")
-    return _run_adapt_pipeline(payload.job, confirmed_keywords=payload.confirmed)
+    result = _run_adapt_pipeline(payload.job, confirmed_keywords=payload.confirmed)
+    resume_id = result["adaptation"]["id"]
+    stamp = db.utcnow()
+    db.record_event(resume_id, "captura", stamp)
+    db.record_event(resume_id, "adaptado", stamp)
+    return result
 
 
 @router.post("/polish-bullet")
@@ -598,6 +618,7 @@ def resume_chat_endpoint(resume_id: str, payload: ResumeChatPayload):
         raise HTTPException(status_code=500, detail=f"A edição quebrou: {e}")
     reply = str(data.get("reply") or "Atualizei o currículo.").strip()
     new_profile = data.get("profile") if isinstance(data.get("profile"), dict) else profile
+    db.record_event(resume_id, "chat")
     return {"reply": reply, "profile": new_profile}
 
 @router.get("/history")
@@ -709,8 +730,40 @@ def get_resume_pdf(res_id: str, inline: bool = False):
     disposition = content_disposition(dl_name)
     if inline:
         disposition = disposition.replace("attachment", "inline", 1)
+    else:
+        # inline=1 é a prévia; só o download conta como passo do funil.
+        db.record_event(res_id, "pdf")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": disposition}
     )
+
+
+def _event_time(raw: str) -> datetime | None:
+    try:
+        ts = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
+@router.get("/metrics")
+def get_metrics(resume_id: str):
+    """Funil local daquele currículo. Nada sai do computador."""
+    rows = db.query("SELECT event, created_at FROM events WHERE resume_id=?", (resume_id,))
+    counts = {name: 0 for name in ("captura", "adaptado", "chat", "pdf")}
+    for row in rows:
+        if row["event"] in counts:
+            counts[row["event"]] += 1
+
+    captures = [ts for ts in (_event_time(r["created_at"]) for r in rows
+                              if r["event"] == "captura") if ts is not None]
+    pdfs = [ts for ts in (_event_time(r["created_at"]) for r in rows
+                          if r["event"] == "pdf") if ts is not None]
+    deltas = []
+    if captures:
+        first = min(captures)
+        deltas = [(ts - first).total_seconds() for ts in pdfs if ts >= first]
+    median = round(statistics.median(deltas), 1) if deltas else None
+    return {"resume_id": resume_id, "counts": counts, "median_seconds_to_pdf": median}

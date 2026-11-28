@@ -63,6 +63,13 @@ async function mockStudio(page: Page) {
   await page.route('**/api/resumes/res1/pdf*', (r) => r.fulfill({
     status: 200, contentType: 'application/pdf', body: PDF_FIXTURE,
   }));
+  await page.route('**/api/metrics*', (r) => r.fulfill({
+    json: {
+      resume_id: 'res1',
+      counts: { captura: 2, adaptado: 2, chat: 1, pdf: 1 },
+      median_seconds_to_pdf: 12,
+    },
+  }));
   await page.goto('/studio.html');
 }
 
@@ -151,6 +158,9 @@ test.describe('studio workspace', () => {
     await expect(sheet.getByText('Tamanho', { exact: true })).toBeVisible();
     await expect(sheet.getByText('medido', { exact: true }).first()).toBeVisible();
     await expect(sheet.getByText(/A IA leu a vaga/)).toBeVisible();
+    await expect(sheet.getByText('Seu fluxo')).toBeVisible();
+    await expect(sheet.getByTestId('flow-captura')).toHaveText('2');
+    await expect(sheet.getByTestId('flow-median')).toHaveText('12 s');
 
     await expect(sheet.getByText('Firewall', { exact: true })).toBeVisible();
     const beforeCount = await sheet.getByRole('button', { name: 'tenho' }).count();
@@ -188,8 +198,14 @@ test.describe('studio workspace', () => {
       if (req.url().includes('/resumes/res1/chat')) chatRequests.push(req.postData() || '');
     });
 
-    await page.getByRole('button', { name: 'Ajustar com IA' }).click();
+    // O currículo adaptado já abre com o chat do lado.
     const chat = page.getByRole('dialog', { name: 'Ajustar com IA' });
+    await expect(chat).toBeVisible();
+
+    // Fechar e reabrir pelo botão da barra continua funcionando.
+    await chat.getByRole('button', { name: 'Fechar chat' }).click();
+    await expect(chat).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ajustar com IA' }).click();
     await expect(chat).toBeVisible();
 
     await chat.getByRole('textbox', { name: 'Mensagem para a IA' }).fill('Deixe mais curto');

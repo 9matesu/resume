@@ -61,6 +61,13 @@ CREATE TABLE IF NOT EXISTS adapted_resumes (
   FOREIGN KEY (job_id) REFERENCES jobs(id),
   FOREIGN KEY (candidate_id) REFERENCES candidates(id)
 );
+
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  resume_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 """
 
 def utcnow() -> str:
@@ -98,3 +105,10 @@ def query_one(sql: str, params: tuple = ()) -> dict | None:
     cur = conn.execute(sql, params)
     row = cur.fetchone()
     return dict(row) if row else None
+
+def record_event(resume_id: str, event: str, created_at: str | None = None) -> None:
+    """Passos do funil, locais. Sem FK: apagar histórico não apaga os eventos."""
+    execute(
+        "INSERT INTO events (id, resume_id, event, created_at) VALUES (?, ?, ?, ?)",
+        (new_id("evt"), resume_id, event, created_at or utcnow()),
+    )

@@ -30,7 +30,7 @@
 | `net` | `backend/app/services/ai/gateway.py:336` | `prompt: string to provider HTTPS` |
 | `net` | `extension/content.js:407` | `POST adapt-text: job_text json` |
 | `ui` | `ui/src/SidePanelApp.tsx:160` | `AdaptedResult card plus pdf_url` |
-| `ui` | `ui/src/components/studio/StudioWorkspace.tsx:86` | `recompiled pdf iframe` |
+| `ui` | `ui/src/components/workspace/Workspace.tsx:658` | `pdf view: pdfUrl em PdfViewer` |
 | `callback` | `extension/content.js:398` | `resume-capture-result: ok or error` |
 | `callback` | `native-host/host_main.py:175` | `Popen backend process` |
 | `error` | `backend/app/api/routes.py:381` | `400 Texto curto demais para extrair a vaga` |

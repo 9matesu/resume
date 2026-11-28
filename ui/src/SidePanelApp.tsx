@@ -31,6 +31,10 @@ import { ToastStack, useToasts } from './components/Toast';
 
 type View = 'capture' | 'history' | 'settings';
 
+/** Mensagens do Chrome quando o native host não está registrado. */
+const HOST_MISSING = /native messaging host|host de mensageria|not (be )?found|não (foi )?(encontrad|registrad)|not registered/i;
+const isHostMissing = (error: string | null) => !!error && HOST_MISSING.test(error);
+
 const NAV: Array<{ id: View; label: string }> = [
   { id: 'capture', label: 'Captura' },
   { id: 'history', label: 'Arquivo' },
@@ -45,6 +49,7 @@ export function SidePanelApp() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AdaptedResult | null>(null);
   const [starting, setStarting] = useState(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
   const autoEnsured = useRef(false);
   const downloadRef = useRef<HTMLAnchorElement>(null);
   const [stage, setStage] = useState<string | null>(null);
@@ -138,6 +143,7 @@ export function SidePanelApp() {
   };
 
   const applyHealth = async (h: AppHealth) => {
+    setBackendError(null);
     setHealth(h);
     if (h.has_active_candidate) {
       const p = await fetchMasterProfile();
@@ -164,7 +170,13 @@ export function SidePanelApp() {
     setStarting(true);
     const res = await ensureBackend();
     const ok = await pollHealth(12000);
-    if (!ok) console.warn('Backend não respondeu:', res.error);
+    if (ok) {
+      setBackendError(null);
+    } else {
+      const message = res.error || 'O motor não respondeu.';
+      setBackendError(message);
+      console.warn('Backend não respondeu:', message);
+    }
     setStarting(false);
     return ok;
   };
@@ -336,15 +348,30 @@ export function SidePanelApp() {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 text-center gap-4">
         <p className="text-sm font-bold">resuMe não está respondendo.</p>
-        <p className="text-xs text-muted-strong leading-relaxed">
-          Verifique se a extensão está instalada corretamente.
+        <p className="text-xs text-muted-strong leading-relaxed" data-testid="backend-next-step">
+          {isHostMissing(backendError) ? (
+            <>
+              O resuMe não encontrou o host neste navegador. No PowerShell, rode{" "}
+              <span className="rounded border border-line bg-wash px-1 py-0.5 break-all">
+                powershell -ExecutionPolicy Bypass -File .\native-host\install-host.ps1
+              </span>{" "}
+              e reinicie o navegador.
+            </>
+          ) : (
+            <>Não consegui iniciar o motor do resuMe. Use o botão abaixo para tentar de novo.</>
+          )}
         </p>
-        <button
-          onClick={() => (isExtension ? startBackend() : void init())}
-          className="brutal-btn px-4 py-2 text-xs"
-        >
-          Tentar novamente
-        </button>
+        {backendError && (
+          <p className="text-2xs text-danger break-words" data-testid="backend-error">
+            {backendError}
+          </p>
+        )}
+        <ActionButton
+          label="Tentar novamente"
+          variant="solid"
+          testId="retry-backend"
+          onClick={() => (isExtension ? void startBackend() : void init())}
+        />
       </div>
     );
   }

@@ -1,6 +1,6 @@
 # Inventory
 
-Generated from `assets/inventory.csv` on 2026-10-12. Counts below reflect files on disk at `933f89e`.
+Generated from `assets/inventory.csv`. Counts below reflect files on disk.
 
 ## By role
 
@@ -28,7 +28,7 @@ Generated from `assets/inventory.csv` on 2026-10-12. Counts below reflect files 
 | `ui/src/main-studio.tsx` | tsx | entry | yes | studio bootstrap |
 | `ui/src/ErrorBoundary.tsx` | tsx | logic | no | UI error |
 | `ui/src/index.css` | css | config | no | tailwind base plus brutal tokens |
-| `ui/src/components/studio/StudioWorkspace.tsx` | tsx | logic | no | handleRecompile handleDownload editing |
+| `ui/src/components/workspace/Workspace.tsx` | tsx | logic | no | flushSave autosave downloadPdf editPdfField chat |
 | `ui/src/components/history/ApplicationHistory.tsx` | tsx | logic | no | history pdf_url |
 | `ui/src/components/onboarding/OnboardingWizard.tsx` | tsx | logic | no | master profile |
 | `ui/src/components/settings/SettingsPanel.tsx` | tsx | logic | no | AI provider and template |

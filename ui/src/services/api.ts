@@ -394,6 +394,18 @@ export async function fetchHistory(): Promise<HistoryItem[]> {
   return data.history;
 }
 
+export interface FlowMetrics {
+  resume_id: string;
+  counts: { captura: number; adaptado: number; chat: number; pdf: number };
+  median_seconds_to_pdf: number | null;
+}
+
+export async function fetchMetrics(resumeId: string): Promise<FlowMetrics> {
+  const res = await fetch(`${API_BASE}/metrics?resume_id=${encodeURIComponent(resumeId)}`);
+  if (!res.ok) throw new Error('Não li as contagens do fluxo.');
+  return res.json();
+}
+
 export function resumePdfUrl(id: string): string {
   return absUrl(`/api/resumes/${id}/pdf`);
 }

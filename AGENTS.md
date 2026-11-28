@@ -6,7 +6,7 @@ Instruções permanentes para agentes que mexem neste repo. Leia antes de qualqu
 
 - `extension/content.js`: captura da vaga (auto via `autoExtract`, manual via seleção, envio único em `postAdapt`).
 - `extension/background.js`: atalho `Alt+Shift+A`, auto-start do motor.
-- `ui/src`: painel lateral (`SidePanelApp`), Estúdio (`StudioWorkspace`), `chrome.ts` (ponte com a extensão), `services/api.ts` (cliente HTTP), `cvFilename.ts` (nome do PDF no front).
+- `ui/src`: painel lateral (`SidePanelApp`), Estúdio (`Workspace`), `chrome.ts` (ponte com a extensão), `services/api.ts` (cliente HTTP), `cvFilename.ts` (nome do PDF no front).
 - `backend/app/api/routes.py`: pipeline `_run_adapt_pipeline` mais refine em `_refine_keywords`; PDF em `GET /resumes/{id}/pdf`.
 - `backend/app/services/ai/`: `gateway.py` (provedores), `vision.py` (extração IA mais `heuristic_extract`), `prompts.py` (regras anti-invenção).
 - `backend/app/services/latex/`: `engine.py` (`generate`, `compile_pdf` com gate de validação), `filenames.py` (nome canônico), `validation.py` (gate, sempre via `compile_pdf`).

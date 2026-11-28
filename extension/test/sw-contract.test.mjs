@@ -19,3 +19,12 @@ test('conteudo nao chama o backend direto; o SW faz o fetch', () => {
   assert.match(content, /resume-adapt/);
   assert.match(sw, /resume-adapt/);
 });
+
+test('target_context do onboarding viaja na mensagem resume-adapt', () => {
+  assert.match(content, /chrome\.storage\.local\.get\(\s*["']resume_target_context["']\s*\)/);
+  const at = content.indexOf('async function postAdapt');
+  assert.ok(at >= 0, 'postAdapt missing');
+  assert.match(content.slice(at, at + 1000), /target_context:\s*targetContext/);
+  // O SW repassa o corpo inteiro, sem montar payload paralelo.
+  assert.match(sw, /body:\s*JSON\.stringify\(msg\.body\)/);
+});

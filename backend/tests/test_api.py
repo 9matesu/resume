@@ -456,6 +456,56 @@ def test_keyword_refine_request_lists_missing():
     assert "never" in system.lower()  # guarda anti-invencao mantida
 
 
+HUMAN_RULE_MARKERS = [
+    'not X but Y',
+    'one-line closer',
+    'groups of three',
+    'em dashes',
+    'inflated AI stock words',
+    'bold labels',
+    'chatbot residue',
+]
+
+
+def test_human_writing_rules_reach_adapt_and_chat_prompts():
+    from app.services.ai import prompts
+    adapt_system, _ = prompts.build_adapt_request(
+        {"personal": {"name": "T"}}, {"title": "Dev"}, lang="pt")
+    chat_system, _ = prompts.build_resume_chat_request(
+        "Deixe o resumo mais curto.", {"skills": ["Python"]}, {"title": "Dev"})
+    for system in (adapt_system, chat_system):
+        assert prompts.HUMAN_WRITING_RULES in system
+        for marker in HUMAN_RULE_MARKERS:
+            assert marker in system, marker
+
+
+def test_prompts_no_longer_allow_invented_adjacent_keywords():
+    from app.services.ai import prompts
+    banned = [
+        "infer adjacent skills and tools the candidate plausibly has",
+        "when in doubt, include it",
+        "add adjacent skills/tools the candidate plausibly has",
+        "include adjacent tools/skills reasonably implied",
+        "surface adjacent skills the candidate plausibly has",
+        "infer adjacent tools/skills when the candidate's real background supports it",
+    ]
+    systems = (
+        prompts.build_adapt_request({}, {})[0],
+        prompts.build_keyword_refine_request({}, {}, ["Kafka"])[0],
+        prompts.build_resume_chat_request("x", {}, {})[0],
+    )
+    for system in systems:
+        low = system.lower()
+        for phrase in banned:
+            assert phrase.lower() not in low, phrase
+
+    refine = prompts.KEYWORD_REFINE_SUFFIX
+    assert "Use only terminology with a clear basis in CANDIDATE DATA" in refine
+    assert "Never add a skill, tool, credential, date or metric" in refine
+    assert "honest_gaps" in refine
+    assert "match_score" in refine
+
+
 def test_run_adapt_pipeline_refines_once(monkeypatch):
     """1o chat deixa gaps; refine (2o chat) cobra as keywords faltantes."""
     import json
@@ -502,3 +552,114 @@ def test_run_adapt_pipeline_refines_once(monkeypatch):
     ats = body["adaptation"]["ats"]
     assert ats["refined"] is True
     assert "Kafka" in ats["covered"]
+
+
+def test_adapt_text_sends_target_context_to_adapt_prompt(monkeypatch):
+    """O alvo do onboarding chega ao prompt enviado ao provedor."""
+    import json
+    from app.api import routes
+    from app.config import Settings
+    from app.models import profile as profile_model
+    from app.services.ai import gateway, vision
+
+    client = TestClient(app)
+    client.post("/api/profile", json={"name": "T", "profile": profile_model.EMPTY_PROFILE})
+
+    context = "Contexto meu (não escreva isso no currículo): alvo: Pleno, tom: Direto."
+    job_json = json.dumps({"title": "Eng", "company": "ACME",
+                           "requirements": ["Python"], "keywords": ["Python"]})
+    adapted = json.dumps({"summary": "dev", "skills": ["Python"], "experience": [],
+                          "projects": [], "leadership": [], "match_score": 60,
+                          "applied_keywords": ["Python"], "honest_gaps": []})
+    seen = []
+
+    class FakeProv:
+        def chat(self, system, user, *, expect_json=False):
+            if "extract_job" in user:
+                return job_json
+            seen.append(user)
+            return adapted
+
+    monkeypatch.setattr(routes, "get_settings",
+                        lambda: Settings(ai_provider="ollama", ai_model="m", ai_temperature=0.2))
+    monkeypatch.setattr(gateway, "get_provider", lambda s: FakeProv())
+    monkeypatch.setattr(vision, "get_provider", lambda s: FakeProv())
+    monkeypatch.setattr(routes.latex_engine, "generate",
+                        lambda *a, **k: {"tex": "x", "pdf_path": "none.pdf", "lang": "en"})
+
+    resp = client.post("/api/adapt-text", json={
+        "job_text": SAMPLE_JOB_TEXT, "target_context": context,
+    })
+    assert resp.status_code == 200, resp.text
+    prompts_sent = [user for user in seen if "adapt_resume" in user]
+    assert prompts_sent
+    assert all(context in user for user in prompts_sent)
+
+
+def test_events_recorded_in_funnel_and_inline_pdf_not_counted(monkeypatch, tmp_path):
+    import json
+    from app.api import routes
+
+    _patch_settings(monkeypatch, _keyless_settings())
+    c = TestClient(app)
+    test_save_and_get_profile()
+    pdf_path = tmp_path / "cv.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 fake\n")
+    monkeypatch.setattr(
+        routes.latex_engine, "generate",
+        lambda *a, **k: {"tex": "x", "pdf_path": str(pdf_path), "lang": "en"},
+    )
+    resp = c.post("/api/adapt-text", json={"job_text": SAMPLE_JOB_TEXT})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    rid = body["adaptation"]["id"]
+
+    class FakeProv:
+        def chat(self, system, user, *, expect_json=False):
+            return json.dumps({"reply": "Resumo ajustado.", "profile": {"skills": ["Python"]}})
+
+    monkeypatch.setattr(routes.gateway, "get_provider", lambda s: FakeProv())
+    chat = c.post(f"/api/resumes/{rid}/chat", json={
+        "message": "Encurtar o resumo.",
+        "profile": body["adaptation"]["tailored_profile"],
+    })
+    assert chat.status_code == 200, chat.text
+
+    inline = c.get(f"/api/resumes/{rid}/pdf?inline=1")
+    assert inline.status_code == 200
+    download = c.get(f"/api/resumes/{rid}/pdf")
+    assert download.status_code == 200
+
+    names = [r["event"] for r in db.query("SELECT event FROM events WHERE resume_id=?", (rid,))]
+    assert names.count("captura") == 1
+    assert names.count("adaptado") == 1
+    assert names.count("chat") == 1
+    assert names.count("pdf") == 1
+
+
+def test_metrics_counts_and_median_seconds_to_pdf():
+    from datetime import datetime, timedelta, timezone
+
+    rid, other = "res-metrics", "res-outra"
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    at = lambda s: (base + timedelta(seconds=s)).isoformat()
+    for resume_id, event, stamp in (
+        (rid, "captura", at(0)),
+        (rid, "adaptado", at(0)),
+        (rid, "chat", at(3)),
+        (rid, "pdf", at(10)),
+        (rid, "pdf", at(20)),
+        (other, "captura", at(0)),
+    ):
+        db.execute(
+            "INSERT INTO events (id, resume_id, event, created_at) VALUES (?, ?, ?, ?)",
+            (db.new_id("evt"), resume_id, event, stamp),
+        )
+
+    c = TestClient(app)
+    data = c.get("/api/metrics", params={"resume_id": rid}).json()
+    assert data["counts"] == {"captura": 1, "adaptado": 1, "chat": 1, "pdf": 2}
+    assert data["median_seconds_to_pdf"] == 15.0
+    sem_pdf = c.get("/api/metrics", params={"resume_id": other}).json()
+    assert sem_pdf["median_seconds_to_pdf"] is None
+    assert sem_pdf["counts"]["pdf"] == 0

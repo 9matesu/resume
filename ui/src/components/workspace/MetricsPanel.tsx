@@ -1,6 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Info, Target, X } from 'lucide-react';
-import type { AdaptedResult, CandidateProfile } from '../../services/api';
+import {
+  fetchMetrics,
+  type AdaptedResult,
+  type CandidateProfile,
+  type FlowMetrics,
+} from '../../services/api';
 import {
   SENIORITY_LABEL,
   TONE_LABEL,
@@ -28,6 +33,13 @@ const TONE_CLASS: Record<string, string> = {
   muted: 'border-line bg-wash',
 };
 
+const FLOW_CARDS: Array<{ key: keyof FlowMetrics['counts']; label: string; detail: string }> = [
+  { key: 'captura', label: 'Capturas', detail: 'vaga capturada' },
+  { key: 'adaptado', label: 'Adaptações', detail: 'currículo gerado' },
+  { key: 'chat', label: 'Ajustes com IA', detail: 'pedidos no chat' },
+  { key: 'pdf', label: 'PDFs baixados', detail: 'downloads, não prévia' },
+];
+
 /**
  * Métricas com a conta aberta. Cada número diz de onde veio e o que não é.
  * As palavras que faltam têm resposta de um clique: "tenho" vira habilidade.
@@ -47,6 +59,19 @@ export function MetricsPanel({
     [adaptation, pages, savedAt],
   );
   const [dismissed, setDismissed] = useState<Record<string, true>>({});
+  const [flow, setFlow] = useState<FlowMetrics | null>(null);
+  const [flowError, setFlowError] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setFlow(null);
+    setFlowError(false);
+    fetchMetrics(adaptation.id)
+      .then((data) => { if (alive) setFlow(data); })
+      .catch(() => { if (alive) setFlowError(true); });
+    return () => { alive = false; };
+  }, [adaptation.id]);
+
   const ats = adaptation.ats;
   const missing = (ats?.missing || []).filter((keyword) => !dismissed[keyword]);
   const covered = ats?.covered || [];
@@ -255,6 +280,50 @@ export function MetricsPanel({
               className="brutal-input"
             />
           </label>
+        </section>
+
+        <section className="mt-5 border-t border-line pt-4">
+          <div className="flex items-center gap-1.5">
+            <Info className="h-3.5 w-3.5 text-muted" />
+            <h3 className="text-2xs font-semibold uppercase tracking-wide text-muted">
+              Seu fluxo
+            </h3>
+          </div>
+          <p className="mt-1 text-2xs leading-relaxed text-muted">
+            Contagens locais deste currículo. A mediana é o tempo até o PDF baixado; abrir a prévia
+            não conta.
+          </p>
+          {flowError && <p className="mt-2 text-2xs text-danger">Não li as contagens.</p>}
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {FLOW_CARDS.map(({ key, label, detail }) => (
+              <div key={key} className="rounded-xl border border-line bg-wash p-3">
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">{label}</div>
+                <div
+                  data-testid={`flow-${key}`}
+                  className="mt-1 text-xl font-semibold leading-none tracking-tight text-ink"
+                >
+                  {flow ? flow.counts[key] : '—'}
+                </div>
+                <p className="mt-1.5 text-2xs leading-relaxed text-muted-strong">{detail}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-2 rounded-xl border border-line bg-wash p-3">
+            <div className="text-2xs font-semibold uppercase tracking-wide text-muted">
+              Tempo até o PDF baixado
+            </div>
+            <div
+              data-testid="flow-median"
+              className="mt-1 text-xl font-semibold leading-none tracking-tight text-ink"
+            >
+              {flow?.median_seconds_to_pdf == null ? '—' : `${Math.round(flow.median_seconds_to_pdf)} s`}
+            </div>
+            <p className="mt-1.5 text-2xs leading-relaxed text-muted-strong">
+              Mediana entre a captura e o download neste currículo.
+            </p>
+          </div>
         </section>
 
         <p className="mt-5 flex items-start gap-1.5 rounded-lg border border-line bg-wash p-3 text-2xs leading-relaxed text-muted">

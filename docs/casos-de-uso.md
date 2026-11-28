@@ -89,11 +89,11 @@ Pré-condições: adaptação existe em localStorage resume_studio. Backend com 
 
 Fluxo principal:
 1. Candidato clica em abrir Estúdio no painel e o app abre studio.html via ui/src/chrome.ts.
-2. Ui/src/StudioApp.tsx carrega payload e renderiza ui/src/components/studio/StudioWorkspace.tsx.
-3. Candidato edita resumo, bullets, skills ou código tex direto na aba LaTeX.
-4. Candidato clica recompilar e a tela chama PUT /api/resumes/{id} com profile ou tex_code.
+2. Ui/src/StudioApp.tsx carrega payload e renderiza ui/src/components/workspace/Workspace.tsx.
+3. Candidato edita uma palavra no PDF ou um campo na folha Estrutura.
+4. O autosave chama PUT /api/resumes/{id} com profile ou tex_code.
 5. Backend recompila e retorna tex mais pdf_url novos.
-6. Estúdio atualiza iframe com timestamp e mostra confirmação salva.
+6. Workspace recarrega o PDF com timestamp e mostra Salvo na barra.
 
 Fluxos alternativos e exceções:
 - Sem payload: Estúdio mostra Nenhum resultado carregado e orienta capturar no painel.
@@ -227,7 +227,7 @@ Atores: candidato, folha Chat, backend /api/resumes/{id}/chat.
 Pré-condições: perfil carregado e "Seu alvo" opcionalmente preenchido.
 
 Fluxo principal:
-1. Candidato abre o chat na barra ou com ⌘K.
+1. O chat já abre ao lado do currículo; se ele foi fechado, ⌘K o traz de volta.
 2. Escreve o pedido; o contexto do alvo entra como prefixo, marcado como não-editable.
 3. Três passos de progresso aparecem enquanto a IA responde.
 4. A resposta entra no currículo, o autosave recompila e o PDF muda atrás da folha.
