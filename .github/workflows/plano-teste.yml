@@ -1,0 +1,56 @@
+name: Plano de teste do resuMe
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Instalar dependencias
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python -m pip install pytest pytest-cov
+      # Quality gate: cobertura minima de 70% no pacote app.
+      # xfail estrito mantem os dois defeitos conhecidos visiveis sem quebrar o build.
+      - name: pytest com cobertura
+        working-directory: backend
+        run: python -m pytest tests/ -q --cov=app --cov-fail-under=70
+
+  estaticos:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+      - name: Testes de contrato da extensao e do site
+        run: node --test extension/test/chooser.test.mjs extension/test/sw-contract.test.mjs ui/test/copy.test.mjs site/test/landing.test.mjs
+
+  interface:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+      - name: Instalar dependencias da interface
+        working-directory: ui
+        run: npm ci
+      - name: Instalar Chromium
+        working-directory: ui
+        run: npx playwright install --with-deps chromium
+      - name: Playwright
+        working-directory: ui
+        run: npx playwright test
+      - name: Guardar screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-e2e
+          path: ui/e2e/screenshots/
